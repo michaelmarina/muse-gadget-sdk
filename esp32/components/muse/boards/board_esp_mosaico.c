@@ -62,6 +62,7 @@
 #include "esp_lcd_panel_ops.h"
 #include "esp_lcd_touch_cst9220.h"
 #include "esp_log.h"
+#include "esp_system.h"
 #include "esp_lv_adapter.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -176,8 +177,22 @@ static void detect_revision(void)
     }
 }
 
+/* The speaker amp off, and held off, through a restart. Vibe Mode never sets
+ * up the codec, so an amp left enabled by Muse (a live call keeps audio
+ * running) amplifies the unclocked ES8311's output: loud, stuttering static
+ * while an ESP-Iris install restarts the board into Vibe Mode. The pad hold
+ * survives the software reset; init() releases it before audio_init(). */
+static void amp_off_for_restart(void)
+{
+    gpio_set_level(SPK_PA, 0);
+    gpio_pulldown_en(SPK_PA);
+    gpio_hold_en(SPK_PA);
+}
+
 static esp_err_t init(void)
 {
+    gpio_hold_dis(SPK_PA);   /* from amp_off_for_restart(), before audio_init() */
+    esp_register_shutdown_handler(amp_off_for_restart);
     /* ESP-Iris on the USB-C port, so Vibe Mode can install the next build
      * (components_mosaico/, in builds with Espressif's esp-mosaico-utils). */
     if (muse_mosaico_iris_start) {
