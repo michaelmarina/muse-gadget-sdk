@@ -162,7 +162,11 @@ esp_err_t muse_settings_init(void)
     atomic_store(&s_theme,b<=MUSE_THEME_LIGHT?b:MUSE_THEME_AUTO);
 #endif
 #if CONFIG_MUSE_AVATAR_SYNC
+#if CONFIG_MUSE_CHARM_AVATAR_MY_MUSE
+    b = MUSE_AVATAR_PERSONAL;   /* the charm's default until Settings saves a choice */
+#else
     b = MUSE_AVATAR_BUILTIN;
+#endif
     load_u8("avatar_src_v1", &b);
     atomic_store(&s_avatar_source, b == MUSE_AVATAR_PERSONAL ? b : MUSE_AVATAR_BUILTIN);
 #endif

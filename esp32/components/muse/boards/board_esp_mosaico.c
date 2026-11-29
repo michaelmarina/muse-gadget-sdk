@@ -75,6 +75,9 @@
 #if CONFIG_MUSE_MOSAICO_CAMERA
 #include "mosaico_camera.h"
 #endif
+#if CONFIG_MUSE_CHARM
+#include "mosaico_charm.h"
+#endif
 
 static const char *TAG = "board";
 
@@ -237,6 +240,10 @@ static esp_err_t init(void)
     }
     ESP_RETURN_ON_ERROR(muse_gpio_button_init(&s_ai, AI_GPIO), TAG, "AI button");
     ESP_RETURN_ON_ERROR(muse_gpio_button_init(&s_boot, BOOT_GPIO), TAG, "boot button");
+#if CONFIG_MUSE_CHARM
+    /* Haptics and gestures, on the board's shared I2C bus. */
+    mosaico_charm_init(s_i2c);
+#endif
     return ESP_OK;
 }
 
@@ -414,6 +421,10 @@ static unsigned poll_buttons(void)
 
 static void wait_buttons(int timeout_ms)
 {
+#if CONFIG_MUSE_CHARM_GESTURES
+    /* So a gesture that wakes or sleeps the screen can end this wait. */
+    mosaico_charm_input_task(xTaskGetCurrentTaskHandle());
+#endif
     muse_gpio_buttons_wait((muse_gpio_button_t *const[]){ &s_ai, &s_boot }, 2, timeout_ms);
 }
 
@@ -555,6 +566,10 @@ static const muse_board_t s_board = {
     .mic_slot = 0,
     .poll_buttons = poll_buttons,
     .wait_buttons = wait_buttons,
+#if CONFIG_MUSE_MOTION_GESTURES
+    .motion_enable = mosaico_charm_motion_enable,
+    .motion_read = mosaico_charm_motion_read,
+#endif
     .read_power = read_power,
     .power_off = power_off,
 };

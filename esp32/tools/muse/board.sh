@@ -26,6 +26,8 @@
 # Wi-Fi, on boards whose panel driver has draw_frame) in build-muse-<profile>-video/.
 # MUSE_CAMERA=1 adds devices/sdkconfig.muse-<profile>-camera (camera.capture,
 # for a board that has one) in build-muse-<profile>-camera/.
+# MUSE_CHARM=1 adds devices/sdkconfig.muse-<profile>-charm (haptics and
+# gesture wake, ESP-Mosaico only) in build-muse-<profile>[-camera]-charm/.
 # MUSE_WAKEWORD=1 adds devices/sdkconfig.muse-wakeword (the "Hey Muse" wake
 # word) in build-muse-<profile>-wakeword/.
 # MUSE_POWER_TEST=1 adds the board's diagnostic overlay and a -power-test suffix.
@@ -125,6 +127,10 @@ fi
 if [ -n "${MUSE_CAMERA:-}" ]; then
     [ -f "devices/sdkconfig.muse-$profile-camera" ] || { echo "no camera overlay for $board" >&2; exit 1; }
     B=$B-camera; defaults="$defaults;devices/sdkconfig.muse-$profile-camera"
+fi
+if [ -n "${MUSE_CHARM:-}" ]; then
+    [ -f "devices/sdkconfig.muse-$profile-charm" ] || { echo "no charm overlay for $board" >&2; exit 1; }
+    B=$B-charm; defaults="$defaults;devices/sdkconfig.muse-$profile-charm"
 fi
 if [ -n "${MUSE_WAKEWORD:-}" ]; then
     B=$B-wakeword; defaults="$defaults;devices/sdkconfig.muse-wakeword"

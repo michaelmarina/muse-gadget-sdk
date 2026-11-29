@@ -280,7 +280,8 @@ menu "Muse"
 
     config MUSE_MOTION_GESTURES
         bool "Lift to wake and face-down quiet (1.75C)"
-        depends on MUSE_BOARD_WAVESHARE_S3_175C
+        depends on MUSE_BOARD_WAVESHARE_S3_175C || MUSE_CHARM_GESTURES
+        default y if MUSE_CHARM_GESTURES
         default n
         help
             Adds opt-in motion controls to Settings > Auto-sleep. Both start
@@ -444,6 +445,53 @@ menu "Muse"
             module's flash fires when the sensor's auto exposure value is
             high. devices/sdkconfig.muse-esp-mosaico-camera turns it on with
             the sensors' settings.
+
+    config MUSE_CHARM
+        bool "Charm profile (ESP-Mosaico): haptics, gestures, animated avatar"
+        depends on MUSE_BOARD_ESP_MOSAICO
+        default n
+        help
+            A wearable "charm" proof of concept for the ESP-Mosaico
+            (CHARM.md): the vibration motor answers Muse's states, the
+            BMI270 drives tap, shake, face-down and lift gestures, and the
+            phone/desktop avatar clips play on the S31, during live calls
+            too. devices/sdkconfig.muse-esp-mosaico-charm turns it on
+            (MUSE_CHARM=1 tools/muse/board.sh build mosaico).
+
+    config MUSE_CHARM_GESTURES
+        bool "Charm gestures: the BMI270 wakes, sleeps and cheers the charm"
+        depends on MUSE_CHARM
+        default y
+        help
+            Reads the BMI270 (0x69, shared I2C bus) at 100 Hz. A double tap
+            wakes the screen, a shake makes the avatar cheer (with a giggle buzz),
+            lying face down for 2 s while idle puts the screen to sleep, and
+            it feeds the SDK's lift-to-wake (muse_motion; Settings >
+            Auto-sleep > Lift to wake).
+
+    config MUSE_CHARM_AVATAR_MY_MUSE
+        bool "Start with the My Muse avatar"
+        depends on MUSE_CHARM && MUSE_AVATAR_SYNC
+        default y
+        help
+            A board with no saved avatar choice shows your paired Muse's
+            avatar (Settings > Avatar > Source: My Muse) instead of the
+            built-in pixel one. A choice made in Settings still wins.
+            setup-charm.sh sets this from its avatar question.
+
+    config MUSE_CHARM_HAPTICS
+        bool "Charm haptics: the vibration motor answers Muse's states"
+        depends on MUSE_CHARM
+        default y
+        help
+            A tick when Muse starts listening, a double tap when its reply
+            arrives, a long buzz on an error. Uses the motor on GPIO8.
+
+    config MUSE_CHARM_HAPTIC_STRENGTH
+        int "Charm haptics strength (percent PWM duty)"
+        depends on MUSE_CHARM_HAPTICS
+        range 10 100
+        default 70
 
     config MUSE_CJK_FONT
         bool "Show Chinese, Japanese and Korean in captions"
@@ -824,6 +872,7 @@ endif
     config MUSE_BMI270_DRIVER
         string
         default "y" if MUSE_BOARD_M5STACK_STOPWATCH_FAMILY && CAPABILITIES_REGISTRY
+        default "y" if MUSE_CHARM
         default "n"
 
     # Always defined, so idf_component.yml can key mDNS on it in every build

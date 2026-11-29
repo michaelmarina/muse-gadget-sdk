@@ -10,6 +10,9 @@
  */
 #include "muse_avatar_motion.h"
 #include "muse_vdec.h"
+#if CONFIG_MUSE_CHARM
+#include "esp_log.h"   /* CHARM-POC decode-load log */
+#endif
 #include "muse_vstream.h"
 #include "muse_state.h"
 #include "muse_voice.h"
@@ -62,6 +65,28 @@ static bool voice_busy(void) {
     return muse_voice_in_call() || mode==MUSE_MODE_LISTENING || mode==MUSE_MODE_SPEAKING || mode==MUSE_MODE_THINKING;
 }
 static uint32_t s_revision=0x80000000u;
+#if CONFIG_MUSE_CHARM
+/* CHARM-POC: on the S31 the clips keep playing while Muse listens and
+ * speaks (the S3 build pauses them to leave CPU for audio); decoding stays
+ * on core 0, away from the audio core. Live calls play the desktop app's
+ * in-call clip, which tools/muse/charm_pack.py packs in this slot. */
+#define CHARM_CLIP_CALL MUSE_CLIP_WAITING
+/* A shake (muse_state_make_happy) plays the one-shot celebrate clip, the
+ * waking stretch's arms-up part, then idle resumes. */
+#define CHARM_CLIP_CHEER MUSE_CLIP_CELEBRATE
+static _Atomic int64_t s_cheer_until;
+#define VOICE_PAUSES 0
+static void charm_stats(int64_t now) {
+    static int64_t last;static unsigned d0,s0,l0,f0;
+    if(now-last<10000000) return;
+    unsigned d=atomic_load(&s_decoded),s=atomic_load(&s_skipped),l=atomic_load(&s_late),f=atomic_load(&s_frames);
+    if(last && d!=d0) ESP_LOGI("charm","avatar clips: %u decoded, %u shown, %u skipped, %u late in 10 s; last %u us, peak %u us%s",
+        d-d0,f-f0,s-s0,l-l0,atomic_load(&s_dec_us),atomic_load(&s_peak_us),muse_voice_in_call()?" (in call)":"");
+    last=now;d0=d;s0=s;l0=l;f0=f;atomic_store(&s_peak_us,0);
+}
+#else
+#define VOICE_PAUSES 1
+#endif
 
 static bool keys(uint8_t source[32],uint8_t binding[32],unsigned *epoch) {
     portENTER_CRITICAL(&s_guard);
@@ -176,7 +201,11 @@ static void run(void *arg) {
         int64_t now=esp_timer_get_time();
         muse_mode_t mode=muse_state_mode(NULL);
         bool paused=muse_state_asleep() || now-atomic_load(&s_last_ui)>200000 || want<0 ||
-                    mode==MUSE_MODE_LISTENING || mode==MUSE_MODE_SPEAKING || mode==MUSE_MODE_OFF || atomic_load(&s_installing);
+                    (VOICE_PAUSES && (mode==MUSE_MODE_LISTENING || mode==MUSE_MODE_SPEAKING)) ||
+                    mode==MUSE_MODE_OFF || atomic_load(&s_installing);
+#if CONFIG_MUSE_CHARM
+        charm_stats(now);
+#endif
         if(paused) {
             if(!paused_since)paused_since=now;
             /* Freeze in place during a short trip to Settings. Retain the
@@ -202,7 +231,12 @@ static void run(void *arg) {
         const uint8_t *data;uint32_t size;
         if(frame==pack.clip[clip].frames) {
             /* No prediction across loop boundaries; every clip starts with an IDR. */
-            if(!pack.clip[clip].loop) {atomic_store(&s_want,MUSE_CLIP_IDLE);continue;}
+            if(!pack.clip[clip].loop) {
+#if CONFIG_MUSE_CHARM
+                atomic_store(&s_cheer_until,0);   /* a cheer plays once */
+#endif
+                atomic_store(&s_want,MUSE_CLIP_IDLE);continue;
+            }
             muse_vdec_close(dec);dec=NULL;continue;
         }
         if(!muse_avatar_pack_frame(&pack,(unsigned)clip,&cursor,&data,&size)) {atomic_fetch_add(&s_errors,1);atomic_store(&s_failed,true);break;}
@@ -254,8 +288,20 @@ void muse_avatar_motion_tick(const muse_pose_t *pose) {
     int clip=pose->mode==MUSE_MODE_BOOT && (coverage&(1u<<MUSE_CLIP_WAKING))?MUSE_CLIP_WAKING:
         pose->mode==MUSE_MODE_THINKING && pose->working>0 && (coverage&(1u<<MUSE_CLIP_WORKING))?MUSE_CLIP_WORKING:MUSE_CLIP_IDLE;
     if(pose->mode==MUSE_MODE_IDLE && pose->happy<=0.01f && esp_timer_get_time()<atomic_load(&s_preview_until)) clip=(int)atomic_load(&s_preview);
+#if CONFIG_MUSE_CHARM
+    if(clip==MUSE_CLIP_IDLE && muse_voice_in_call() && (coverage&(1u<<CHARM_CLIP_CALL))) clip=CHARM_CLIP_CALL;
+    {
+        static float last_happy;
+        int64_t now=esp_timer_get_time();
+        bool cheer=pose->mode==MUSE_MODE_IDLE && !muse_voice_in_call() && (coverage&(1u<<CHARM_CLIP_CHEER));
+        /* 10 s caps it if the decoder never reaches the end. */
+        if(cheer && pose->happy>last_happy+0.1f) atomic_store(&s_cheer_until,now+10000000);
+        last_happy=pose->happy;
+        if(cheer && now<atomic_load(&s_cheer_until)) clip=CHARM_CLIP_CHEER;
+    }
+#endif
     atomic_store(&s_want,clip);atomic_store(&s_last_ui,esp_timer_get_time());
-    if(pose->mode==MUSE_MODE_LISTENING || pose->mode==MUSE_MODE_SPEAKING || pose->mode==MUSE_MODE_OFF || atomic_load(&s_installing))return;
+    if((VOICE_PAUSES && (pose->mode==MUSE_MODE_LISTENING || pose->mode==MUSE_MODE_SPEAKING)) || pose->mode==MUSE_MODE_OFF || atomic_load(&s_installing))return;
     portENTER_CRITICAL(&s_guard);bool bound=s_bound;portEXIT_CRITICAL(&s_guard);
     if(bound && !atomic_load(&s_failed) && esp_timer_get_time()>=atomic_load(&s_retry_after)) {
         bool expected=false;

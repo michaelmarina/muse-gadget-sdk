@@ -20,5 +20,6 @@ extern size_t fake_psram_free;
 extern long fake_live_blocks;
 static inline void *heap_caps_malloc(size_t n, unsigned caps) { (void)caps; void *p = malloc(n); if (p) fake_live_blocks++; return p; }
 static inline void *heap_caps_realloc(void *p, size_t n, unsigned caps) { (void)caps; void *q = realloc(p, n); if (q && !p) fake_live_blocks++; return q; }
+static inline void *heap_caps_calloc(size_t n, size_t s, unsigned caps) { (void)caps; void *p = calloc(n, s); if (p) fake_live_blocks++; return p; }
 static inline void heap_caps_free(void *p) { if (p) fake_live_blocks--; free(p); }
 static inline size_t heap_caps_get_free_size(unsigned caps) { (void)caps; return fake_psram_free; }
