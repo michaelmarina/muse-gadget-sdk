@@ -14,6 +14,14 @@ See the License for the specific language governing permissions and
 limitations under the License.
 -->
 
+> [!NOTE]
+> **Muse Charm fork.** This fork turns Espressif's **ESP-Mosaico** into a
+> wearable Muse charm: your Muse's animated avatar, tap-to-talk live calls,
+> haptics and gestures. Start with **[CHARM.md](CHARM.md)**, or clone the
+> `charm` branch and run `./setup-charm.sh`. Everything below is the upstream
+> [muse-gadget-sdk](https://github.com/facebookincubator/muse-gadget-sdk)
+> README, unchanged.
+
 # Muse Gadgets
 
 <p align="center">
